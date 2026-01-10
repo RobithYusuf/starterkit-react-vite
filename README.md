@@ -1,51 +1,72 @@
-# Admin Panel Starterkit
+# React Vite Admin Panel Starterkit
 
-React + Vite + TypeScript admin panel starterkit with Refine.js, Tailwind CSS, and Radix UI.
+Admin Panel dengan React, Vite, dan Refine.dev. Dilengkapi User Management, Role Management, Settings, serta integrasi dengan DummyJSON API.
 
-## Features
+## 🚀 Fitur Utama
 
-- **Authentication** - Cookie-based auth with Sanctum
-- **User Management** - CRUD users with roles
-- **Role Management** - Spatie Permission integration
-- **Settings** - Dynamic site settings
-- **Responsive** - Mobile-friendly sidebar
-- **Dark/Light Mode** - Theme support ready
+- **Dashboard** - Overview dengan statistik dari API
+- **User Management** - CRUD Users dengan pagination & search
+- **Role Management** - Kelola roles (super-admin, admin, user)
+- **Settings** - Pengaturan aplikasi
+- **Dark/Light Mode** - Toggle tema
+- **Responsive** - Mobile friendly sidebar
 
-## Tech Stack
+## 🛠️ Tech Stack
 
-- React 19 + TypeScript
+- React 19
 - Vite 7
-- Refine.js (data provider, auth, routing)
+- TypeScript 5
 - Tailwind CSS 4
-- Radix UI (accessible components)
-- Zustand (state management)
-- Lucide React (icons)
+- Refine.dev (React Admin Framework)
+- TanStack Query
+- Zustand (State Management)
+- Radix UI (Accessible Components)
+- Lucide React (Icons)
 
-## Getting Started
+## 📋 Requirements
 
-1. Copy `.env.example` to `.env` and configure:
+- Node.js >= 18
+- npm / pnpm
+
+## ⚡ Instalasi
+
+### 1. Clone Repository
+
+```bash
+git clone https://github.com/RobithYusuf/starterkit-react-vite.git
+cd starterkit-react-vite
+```
+
+### 2. Install Dependencies
+
+```bash
+npm install
+# atau
+pnpm install
+```
+
+### 3. Setup Environment
+
 ```bash
 cp .env.example .env
 ```
 
-2. Install dependencies:
-```bash
-npm install
-```
+### 4. Jalankan Server
 
-3. Start development server:
 ```bash
 npm run dev
+# atau
+pnpm dev
 ```
 
-## Environment Variables
+Buka browser: `http://localhost:3002`
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `VITE_API_URL` | Backend API URL | `http://localhost:8000/api/v1` |
-| `VITE_BACKEND_URL` | Backend base URL | `http://localhost:8000` |
+## 🔐 Demo Credentials
 
-## Project Structure
+- **Email**: admin@example.com
+- **Password**: any password (demo mode)
+
+## 📁 Struktur Folder
 
 ```
 src/
@@ -60,8 +81,7 @@ src/
 │   ├── login/           # Login page
 │   ├── users/           # User CRUD
 │   ├── roles/           # Role management
-│   ├── settings/        # Settings page
-│   └── docs/            # Documentation
+│   └── settings/        # Settings page
 ├── providers/           # Refine providers
 ├── stores/              # Zustand stores
 ├── App.tsx              # Main app with routes
@@ -69,20 +89,33 @@ src/
 └── main.tsx             # Entry point
 ```
 
-## Adding New Pages
+## 🌐 API Integration
 
-1. Create page folder in `src/pages/`
-2. Add route in `App.tsx`
-3. Add menu item in `src/components/layout/sidebar.tsx`
-4. Register resource in Refine config (optional)
+Menggunakan [DummyJSON](https://dummyjson.com) sebagai public API untuk demo:
+- `/users` - 100 sample users
+- `/products` - 100 sample products
+- `/posts` - 150 sample posts
 
-## Backend Requirements
+Ganti dengan Laravel backend API Anda sendiri untuk production.
 
-This admin panel expects a Laravel backend with:
-- Laravel Sanctum (cookie auth)
-- Spatie Laravel Permission
-- API endpoints: `/api/v1/auth/*`, `/api/v1/admin/*`
+## 🔧 Customization
 
-## License
+### Menambah Menu Sidebar
 
-MIT
+Edit file `src/components/layout/sidebar.tsx`
+
+### Menambah Halaman Baru
+
+1. Buat folder halaman di `src/pages/`
+2. Tambah route di `App.tsx`
+3. Tambah menu item di sidebar
+
+## 📄 License
+
+MIT License - Silakan gunakan untuk project pribadi maupun komersial.
+
+## 👤 Author
+
+**Sanggar Koding**
+- GitHub: [@RobithYusuf](https://github.com/RobithYusuf)
+- Website: [sanggarkoding.com](https://sanggarkoding.com)
