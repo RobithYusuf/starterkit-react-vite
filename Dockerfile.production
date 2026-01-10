@@ -1,0 +1,38 @@
+# ===========================================
+# VITE REACT ADMIN PRODUCTION DOCKERFILE
+# Multi-stage build - serves via Nginx
+# ===========================================
+
+# Stage 1: Builder
+FROM node:20-alpine AS builder
+WORKDIR /app
+
+COPY package.json package-lock.json* ./
+RUN npm ci
+
+COPY . .
+
+# Build-time environment variables
+ARG VITE_API_URL
+ARG VITE_BACKEND_URL
+ARG VITE_WEB_URL
+
+ENV VITE_API_URL=${VITE_API_URL}
+ENV VITE_BACKEND_URL=${VITE_BACKEND_URL}
+ENV VITE_WEB_URL=${VITE_WEB_URL}
+
+# Skip TypeScript check, langsung build dengan Vite
+RUN npx vite build
+
+# Stage 2: Production server with Nginx
+FROM nginx:alpine AS runner
+
+# Copy custom nginx config
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+
+# Copy built files
+COPY --from=builder /app/dist /usr/share/nginx/html
+
+EXPOSE 80
+
+CMD ["nginx", "-g", "daemon off;"]
