@@ -1,151 +1,152 @@
-import { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Shield, User, Mail, Calendar, Phone, MapPin, Building } from 'lucide-react';
+import { useCan, useGetIdentity, useOne, type HttpError } from '@refinedev/core';
+import { Pencil, Trash2 } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { PageHeader } from '@/components/page-header';
+import { RoleBadge } from '@/components/role-badge';
+import { StatusBadge } from '@/components/status-badge';
+import { UserAvatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { axiosInstance } from '@/providers/data-provider';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { formatDate } from '@/lib/utils';
+import type { Identity, User } from '@/types';
+import { RecordFallback } from '@/components/record-fallback';
+import { useDeleteUsers } from './use-delete-users';
+import { useRoleOptions } from './use-role-options';
+import { getUserBlocks } from './user-rules';
 
-interface UserData {
-  id: number;
-  firstName: string;
-  lastName: string;
-  email: string;
-  phone: string;
-  image: string;
-  birthDate: string;
-  age: number;
-  address: {
-    address: string;
-    city: string;
-    state: string;
-    country: string;
-  };
-  company: {
-    name: string;
-    title: string;
-    department: string;
-  };
+const LINK_CLASS =
+  'rounded-sm text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+
+function Detail({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 font-medium wrap-anywhere">{children || '—'}</dd>
+    </div>
+  );
 }
 
-export function UserShow() {
-  const { uuid } = useParams();
+export default function UserShow() {
+  const { id } = useParams();
   const navigate = useNavigate();
-  const [user, setUser] = useState<UserData | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchUser = async () => {
-      try {
-        const { data } = await axiosInstance.get(`/users/${uuid}`);
-        setUser(data);
-      } catch {
-        setUser(null);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchUser();
-  }, [uuid]);
-
-  if (isLoading) {
-    return <div className="flex items-center justify-center py-20">Loading...</div>;
-  }
+  const [isConfirming, setIsConfirming] = useState(false);
+  const deleteUsers = useDeleteUsers();
+  const { data: me } = useGetIdentity<Identity>();
+  const { isAboveMe } = useRoleOptions();
+  const { data: editAccess } = useCan({ resource: 'users', action: 'edit' });
+  const { data: deleteAccess } = useCan({ resource: 'users', action: 'delete' });
+  const { result: user, query } = useOne<User, HttpError>({
+    resource: 'users',
+    id,
+    errorNotification: false,
+  });
 
   if (!user) {
-    return <div className="flex items-center justify-center py-20">User not found</div>;
+    return (
+      <div className="space-y-6">
+        <PageHeader title="User details" backTo="/users" />
+        <RecordFallback
+          label="User"
+          listPath="/users"
+          error={query.error}
+          onRetry={() => void query.refetch()}
+        />
+      </div>
+    );
   }
 
-  const roles = ['user', 'admin', 'super-admin'];
-  const role = roles[user.id % 3];
+  const blocks = getUserBlocks(user, me, isAboveMe);
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Button variant="ghost" size="icon" onClick={() => navigate('/users')}>
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <div className="flex items-center gap-4 flex-1">
-          {user.image && (
-            <img src={user.image} alt={user.firstName} className="h-16 w-16 rounded-full object-cover" />
-          )}
-          <div>
-            <h1 className="text-3xl font-bold">{user.firstName} {user.lastName}</h1>
-            <p className="text-muted-foreground">{user.email}</p>
-          </div>
-        </div>
-        <Badge variant={role === 'admin' ? 'default' : 'secondary'} className="text-base px-4 py-1">
-          {role === 'admin' || role === 'super-admin' ? <Shield className="h-4 w-4 mr-2" /> : <User className="h-4 w-4 mr-2" />}
-          {role.toUpperCase()}
-        </Badge>
-      </div>
+      <PageHeader
+        title={user.name}
+        description={user.job_title ?? undefined}
+        backTo="/users"
+        actions={
+          <>
+            {editAccess?.can && !blocks.edit && (
+              <Button asChild variant="outline">
+                <Link to={`/users/edit/${user.id}`}>
+                  <Pencil aria-hidden="true" />
+                  Edit
+                </Link>
+              </Button>
+            )}
+            {deleteAccess?.can && !blocks.delete && (
+              <Button type="button" variant="destructive" onClick={() => setIsConfirming(true)}>
+                <Trash2 aria-hidden="true" />
+                Delete
+              </Button>
+            )}
+          </>
+        }
+      />
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>User Information</CardTitle>
+            <CardTitle>Account</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex items-center gap-3">
-              <User className="h-5 w-5 text-muted-foreground" />
-              <div>
-                <dt className="text-sm text-muted-foreground">Full Name</dt>
-                <dd className="font-medium">{user.firstName} {user.lastName}</dd>
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <Mail className="h-5 w-5 text-muted-foreground" />
-              <div>
-                <dt className="text-sm text-muted-foreground">Email</dt>
-                <dd className="font-medium">{user.email}</dd>
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <Phone className="h-5 w-5 text-muted-foreground" />
-              <div>
-                <dt className="text-sm text-muted-foreground">Phone</dt>
-                <dd className="font-medium">{user.phone}</dd>
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <Calendar className="h-5 w-5 text-muted-foreground" />
-              <div>
-                <dt className="text-sm text-muted-foreground">Birth Date</dt>
-                <dd className="font-medium">{user.birthDate} ({user.age} years old)</dd>
-              </div>
-            </div>
+            <UserAvatar name={user.name} src={user.avatar_url} className="size-16" />
+            <dl className="grid gap-4 sm:grid-cols-2">
+              <Detail label="Name">{user.name}</Detail>
+              <Detail label="Role">
+                <RoleBadge role={user.role} />
+              </Detail>
+              <Detail label="Status">
+                <StatusBadge status={user.status} />
+              </Detail>
+              <Detail label="Created">{user.created_at && formatDate(user.created_at)}</Detail>
+            </dl>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle>Address & Company</CardTitle>
+            <CardTitle>Contact</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-start gap-3">
-              <MapPin className="h-5 w-5 text-muted-foreground mt-0.5" />
-              <div>
-                <dt className="text-sm text-muted-foreground">Address</dt>
-                <dd className="font-medium">
-                  {user.address?.address}<br />
-                  {user.address?.city}, {user.address?.state}<br />
-                  {user.address?.country}
-                </dd>
-              </div>
-            </div>
-            <div className="flex items-start gap-3 pt-4 border-t">
-              <Building className="h-5 w-5 text-muted-foreground mt-0.5" />
-              <div>
-                <dt className="text-sm text-muted-foreground">Company</dt>
-                <dd className="font-medium">
-                  {user.company?.name}<br />
-                  <span className="text-sm text-muted-foreground">{user.company?.title} - {user.company?.department}</span>
-                </dd>
-              </div>
-            </div>
+          <CardContent>
+            <dl className="grid gap-4 sm:grid-cols-2">
+              <Detail label="Email">
+                {/* Encoded, so an address cannot add headers such as `?bcc=`. */}
+                <a
+                  href={`mailto:${encodeURIComponent(user.email).replace('%40', '@')}`}
+                  className={LINK_CLASS}
+                >
+                  {user.email}
+                </a>
+              </Detail>
+              <Detail label="Phone">
+                {user.phone && (
+                  <a href={`tel:${user.phone.replace(/[^+\d]/g, '')}`} className={LINK_CLASS}>
+                    {user.phone}
+                  </a>
+                )}
+              </Detail>
+              <Detail label="Company">{user.company}</Detail>
+              <Detail label="Job title">{user.job_title}</Detail>
+              <Detail label="Address">{user.address}</Detail>
+            </dl>
           </CardContent>
         </Card>
       </div>
+
+      <ConfirmDialog
+        open={isConfirming}
+        onOpenChange={setIsConfirming}
+        title="Delete user"
+        description={`${user.name} will lose access. This cannot be undone.`}
+        type="danger"
+        confirmText="Delete"
+        onConfirm={async () => {
+          const { allDeleted } = await deleteUsers([user]);
+          if (allDeleted) await navigate('/users');
+        }}
+      />
     </div>
   );
 }

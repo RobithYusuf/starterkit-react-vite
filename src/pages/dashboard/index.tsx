@@ -1,184 +1,287 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import {
-  Users,
-  Shield,
-  Package,
-  FileText,
-  ArrowUpRight,
-} from 'lucide-react';
+import { CanAccess, useCan, useGetIdentity, useList, type HttpError } from '@refinedev/core';
+import type { QueryObserverResult } from '@tanstack/react-query';
+import { ArrowRight, Shield, ShieldPlus, UserPlus, Users, type LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Link } from 'react-router';
+import { PageHeader } from '@/components/page-header';
+import { UserAvatar } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { axiosInstance } from '@/providers/data-provider';
+import { Skeleton } from '@/components/ui/skeleton';
+import type { Identity, Role, User } from '@/types';
+
+/** The parts of a list query that the cards need. */
+type ListQuery = Pick<QueryObserverResult<unknown, HttpError>, 'isPending' | 'isError' | 'refetch'>;
 
 interface StatCardProps {
   title: string;
-  value: string | number;
-  icon: React.ComponentType<{ className?: string }>;
-  description?: string;
-  href?: string;
+  value: number | undefined;
+  icon: LucideIcon;
+  href: string;
+  query: ListQuery;
 }
 
-function StatCard({ title, value, icon: Icon, description, href }: StatCardProps) {
-  const content = (
-    <Card className={href ? 'hover:bg-muted/50 transition-colors cursor-pointer' : ''}>
-      <CardHeader className="flex flex-row items-center justify-between pb-2 p-4 sm:p-6 sm:pb-2">
-        <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground truncate pr-2">{title}</CardTitle>
-        <Icon className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-      </CardHeader>
-      <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
-        <div className="text-xl sm:text-2xl font-bold truncate">{value}</div>
-        {description && (
-          <p className="text-[10px] sm:text-xs text-muted-foreground flex items-center gap-1 mt-1 truncate">
-            {description}
-          </p>
-        )}
-      </CardContent>
-    </Card>
+function StatCard({ title, value, icon: Icon, href, query }: StatCardProps) {
+  return (
+    <Link
+      to={href}
+      className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+    >
+      <Card className="h-full transition-colors hover:bg-accent">
+        <CardContent className="flex items-center justify-between gap-4 p-4 sm:p-6">
+          <div>
+            <p className="text-sm text-muted-foreground">{title}</p>
+            {query.isPending ? (
+              <Skeleton className="mt-1 h-8 w-16" />
+            ) : (
+              <p className="text-2xl font-bold tabular-nums">
+                {query.isError ? 'Unavailable' : value?.toLocaleString('en')}
+              </p>
+            )}
+          </div>
+          <Icon aria-hidden className="size-6 shrink-0 text-muted-foreground" />
+        </CardContent>
+      </Card>
+    </Link>
   );
-
-  return href ? <Link to={href}>{content}</Link> : content;
 }
 
-interface User {
-  id: number;
-  firstName: string;
-  lastName: string;
-  email: string;
-  image: string;
+interface ListCardProps {
+  title: string;
+  href: string;
+  linkLabel: string;
+  query: ListQuery;
+  isEmpty: boolean;
+  children: ReactNode;
 }
 
-export function DashboardPage() {
-  const [stats, setStats] = useState({
-    users: 0,
-    products: 0,
-    posts: 0,
-  });
-  const [recentUsers, setRecentUsers] = useState<User[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchData = async () => {
-      setIsLoading(true);
-      try {
-        // Fetch stats from DummyJSON
-        const [usersRes, productsRes, postsRes] = await Promise.all([
-          axiosInstance.get('/users?limit=5'),
-          axiosInstance.get('/products?limit=1'),
-          axiosInstance.get('/posts?limit=1'),
-        ]);
-
-        setStats({
-          users: usersRes.data.total || 0,
-          products: productsRes.data.total || 0,
-          posts: postsRes.data.total || 0,
-        });
-
-        setRecentUsers(usersRes.data.users || []);
-      } catch (error) {
-        console.error('Failed to fetch dashboard data:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchData();
-  }, []);
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <p className="text-muted-foreground">Loading dashboard...</p>
+function ListCard({ title, href, linkLabel, query, isEmpty, children }: ListCardProps) {
+  let content = children;
+  if (query.isPending) {
+    content = (
+      <div role="status" className="space-y-3">
+        <span className="sr-only">Loading {title.toLowerCase()}</span>
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 w-full" />
       </div>
     );
+  } else if (query.isError) {
+    content = (
+      <div role="alert" className="flex flex-col items-start gap-3 text-sm">
+        <p>This list could not be loaded.</p>
+        <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
+          Try again
+        </Button>
+      </div>
+    );
+  } else if (isEmpty) {
+    content = <p className="text-sm text-muted-foreground">Nothing here yet.</p>;
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold">Dashboard</h1>
-        <p className="text-muted-foreground text-sm">Welcome back! Data from DummyJSON public API.</p>
-      </div>
+    <Card>
+      <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
+        <CardTitle>
+          <h2>{title}</h2>
+        </CardTitle>
+        <Button asChild variant="link" size="sm" className="px-0">
+          <Link to={href}>
+            {linkLabel}
+            <ArrowRight aria-hidden />
+          </Link>
+        </Button>
+      </CardHeader>
+      <CardContent>{content}</CardContent>
+    </Card>
+  );
+}
 
-      <div className="grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          title="Total Users"
-          value={stats.users}
-          icon={Users}
-          description="From DummyJSON API"
-          href="/users"
-        />
-        <StatCard
-          title="Products"
-          value={stats.products}
-          icon={Package}
-          description="Sample products"
-        />
-        <StatCard
-          title="Posts"
-          value={stats.posts}
-          icon={FileText}
-          description="Sample posts"
-        />
-        <StatCard
-          title="Roles"
-          value={3}
-          icon={Shield}
-          description="super-admin, admin, user"
-          href="/roles"
-        />
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>Recent Users</CardTitle>
-            <Link to="/users" className="text-sm text-primary hover:underline flex items-center gap-1">
-              View all <ArrowUpRight className="h-3 w-3" />
+function RecentUsers({ users }: { users: User[] }) {
+  return (
+    <ul className="divide-y">
+      {users.map((user) => (
+        <li key={user.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+          <UserAvatar name={user.name} src={user.avatar_url} className="size-9" />
+          <div className="min-w-0 flex-1">
+            <Link
+              to={`/users/show/${user.id}`}
+              className="block truncate text-sm font-medium underline-offset-4 hover:underline"
+            >
+              {user.name}
             </Link>
-          </CardHeader>
-          <CardContent>
-            {recentUsers.length === 0 ? (
-              <p className="text-center text-muted-foreground py-8">No users found</p>
-            ) : (
-              <div className="space-y-4">
-                {recentUsers.map((user) => (
-                  <div key={user.id} className="flex items-center gap-3 border-b pb-3 last:border-0 last:pb-0">
-                    <img
-                      src={user.image}
-                      alt={user.firstName}
-                      className="h-10 w-10 rounded-full object-cover"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium truncate">{user.firstName} {user.lastName}</p>
-                      <p className="text-sm text-muted-foreground truncate">{user.email}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+            <p className="truncate text-sm text-muted-foreground">{user.email}</p>
+          </div>
+          <span className="shrink-0 text-xs text-muted-foreground">{user.role}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
-        <Card>
-          <CardHeader>
-            <CardTitle>API Information</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <p className="text-muted-foreground text-sm">
-              This starterkit uses <a href="https://dummyjson.com" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">DummyJSON</a> as a public API for demo purposes.
-            </p>
-            <div className="text-sm space-y-1">
-              <p><strong>Available endpoints:</strong></p>
-              <ul className="list-disc list-inside text-muted-foreground">
-                <li>/users - 100 sample users</li>
-                <li>/products - 100 sample products</li>
-                <li>/posts - 150 sample posts</li>
-              </ul>
+function UsersByRole({ roles }: { roles: Role[] }) {
+  const total = roles.reduce((sum, role) => sum + role.users_count, 0);
+
+  return (
+    <ul className="space-y-4">
+      {roles
+        .toSorted((a, b) => b.users_count - a.users_count)
+        .map((role) => {
+          const share = total === 0 ? 0 : Math.round((role.users_count / total) * 100);
+          return (
+            <li key={role.id}>
+              <div className="mb-1 flex justify-between gap-4 text-sm">
+                <span className="truncate font-medium">{role.name}</span>
+                <span className="shrink-0 text-muted-foreground tabular-nums">
+                  {role.users_count} {role.users_count === 1 ? 'user' : 'users'} ({share}%)
+                </span>
+              </div>
+              <div aria-hidden className="h-2 overflow-hidden rounded-full bg-muted">
+                <div className="h-full rounded-full bg-primary" style={{ width: `${share}%` }} />
+              </div>
+            </li>
+          );
+        })}
+    </ul>
+  );
+}
+
+/** Needs no extra permission, so the page is useful for every role. */
+function AccountCard({ identity }: { identity: Identity }) {
+  const details = [
+    { label: 'Email', value: identity.email },
+    { label: 'Role', value: identity.role },
+    { label: 'Company', value: identity.company },
+    { label: 'Job title', value: identity.job_title },
+  ];
+
+  return (
+    <Card>
+      <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
+        <CardTitle>
+          <h2>Your account</h2>
+        </CardTitle>
+        <Button asChild variant="link" size="sm" className="px-0">
+          <Link to="/profile">
+            Edit profile
+            <ArrowRight aria-hidden />
+          </Link>
+        </Button>
+      </CardHeader>
+      <CardContent>
+        <dl className="grid gap-4 text-sm sm:grid-cols-2">
+          {details.map(({ label, value }) => (
+            <div key={label} className="min-w-0">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="font-medium break-words">{value || 'Not set'}</dd>
             </div>
-            <p className="text-xs text-muted-foreground mt-4">
-              Replace with your own Laravel backend API when ready.
-            </p>
-          </CardContent>
-        </Card>
+          ))}
+        </dl>
+      </CardContent>
+    </Card>
+  );
+}
+
+function QuickActions() {
+  return (
+    <>
+      <CanAccess resource="users" action="create">
+        <Button asChild>
+          <Link to="/users/create">
+            <UserPlus aria-hidden />
+            Create user
+          </Link>
+        </Button>
+      </CanAccess>
+      <CanAccess resource="roles" action="create">
+        <Button asChild variant="outline">
+          <Link to="/roles/create">
+            <ShieldPlus aria-hidden />
+            Create role
+          </Link>
+        </Button>
+      </CanAccess>
+    </>
+  );
+}
+
+export default function DashboardPage() {
+  const { data: identity } = useGetIdentity<Identity | null>();
+  const { data: usersAccess } = useCan({ resource: 'users', action: 'list' });
+  const { data: rolesAccess } = useCan({ resource: 'roles', action: 'list' });
+  const canViewUsers = Boolean(usersAccess?.can);
+  const canViewRoles = Boolean(rolesAccess?.can);
+
+  // The cards show errors themselves, so the toasts are switched off.
+  const users = useList<User>({
+    resource: 'users',
+    pagination: { currentPage: 1, pageSize: 5 },
+    sorters: [{ field: 'created_at', order: 'desc' }],
+    queryOptions: { enabled: canViewUsers },
+    errorNotification: false,
+  });
+  const roles = useList<Role>({
+    resource: 'roles',
+    pagination: { currentPage: 1, pageSize: 100 },
+    queryOptions: { enabled: canViewRoles },
+    errorNotification: false,
+  });
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={identity ? `Welcome back, ${identity.name}` : 'Welcome back'}
+        description="Here is what is happening in your workspace."
+        actions={<QuickActions />}
+      />
+
+      {(canViewUsers || canViewRoles) && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {canViewUsers && (
+            <StatCard
+              title="Total users"
+              value={users.result.total}
+              icon={Users}
+              href="/users"
+              query={users.query}
+            />
+          )}
+          {canViewRoles && (
+            <StatCard
+              title="Total roles"
+              value={roles.result.total}
+              icon={Shield}
+              href="/roles"
+              query={roles.query}
+            />
+          )}
+        </div>
+      )}
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        {canViewUsers && (
+          <ListCard
+            title="Recent users"
+            href="/users"
+            linkLabel="All users"
+            query={users.query}
+            isEmpty={users.result.data.length === 0}
+          >
+            <RecentUsers users={users.result.data} />
+          </ListCard>
+        )}
+        {canViewRoles && (
+          <ListCard
+            title="Users by role"
+            href="/roles"
+            linkLabel="All roles"
+            query={roles.query}
+            isEmpty={roles.result.data.length === 0}
+          >
+            <UsersByRole roles={roles.result.data} />
+          </ListCard>
+        )}
+        {identity && <AccountCard identity={identity} />}
       </div>
     </div>
   );

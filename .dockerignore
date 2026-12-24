@@ -1,0 +1,18 @@
+# Keeps secrets, history and host-specific files out of the image.
+.git
+.github
+.env
+.env.*
+!.env.example
+node_modules
+dist
+coverage
+*.tsbuildinfo
+*.local
+*.log
+.vscode
+.idea
+.DS_Store
+Dockerfile*
+docker-compose*.yml
+README.md

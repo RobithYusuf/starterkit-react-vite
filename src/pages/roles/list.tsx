@@ -1,167 +1,137 @@
+import { CanAccess, useCan, useDelete, type HttpError } from '@refinedev/core';
+import { Pencil, Plus, Shield, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Plus, Pencil, Trash2, Shield, Users } from 'lucide-react';
-import { useToast } from '@/components/ui/toast';
-import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { Link } from 'react-router';
+import { DataTable, RowAction, type Column } from '@/components/data-table';
+import { ListFilters } from '@/components/list-filters';
+import { PageHeader } from '@/components/page-header';
+import { RoleBadge } from '@/components/role-badge';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { SUPER_ADMIN_ROLE, WILDCARD_PERMISSION } from '@/config/permissions';
+import { useResourceTable } from '@/hooks/use-resource-table';
+import type { Role } from '@/types';
 
-interface Role {
-  id: number;
-  name: string;
-  guard_name: string;
-  users_count: number;
-}
-
-/**
- * ============================================================
- * HARDCODED DATA - Replace with API call when backend is ready
- * ============================================================
- * Example API call:
- * const { data } = await axiosInstance.get('/roles');
- * setRoles(data.data || []);
- * ============================================================
- */
-const DEMO_ROLES: Role[] = [
-  { id: 1, name: 'super-admin', guard_name: 'web', users_count: 1 },
-  { id: 2, name: 'admin', guard_name: 'web', users_count: 5 },
-  { id: 3, name: 'user', guard_name: 'web', users_count: 94 },
+const COLUMNS: Column<Role>[] = [
+  {
+    key: 'name',
+    header: 'Name',
+    sortable: true,
+    render: (role) => <RoleBadge role={role.name} />,
+  },
+  { key: 'description', header: 'Description', hideOnMobile: true },
+  {
+    key: 'permissions',
+    header: 'Permissions',
+    hideOnMobile: true,
+    render: (role) =>
+      role.permissions.includes(WILDCARD_PERMISSION) ? 'Full access' : role.permissions.length,
+  },
+  { key: 'users_count', header: 'Users', sortable: true },
+  {
+    key: 'is_system',
+    header: 'Type',
+    hideOnMobile: true,
+    render: (role) => (
+      <Badge variant={role.is_system ? 'secondary' : 'outline'}>
+        {role.is_system ? 'Built-in' : 'Custom'}
+      </Badge>
+    ),
+  },
 ];
 
-const DEFAULT_ROLES = ['super-admin', 'admin', 'user'];
+export default function RoleList() {
+  const table = useResourceTable<Role>({ resource: 'roles' });
+  const { data: editAccess } = useCan({ resource: 'roles', action: 'edit' });
+  const { data: deleteAccess } = useCan({ resource: 'roles', action: 'delete' });
+  const { mutateAsync } = useDelete<Role, HttpError>();
 
-export function RoleList() {
-  const [roles, setRoles] = useState<Role[]>(DEMO_ROLES);
-  const [deleteId, setDeleteId] = useState<number | null>(null);
-  const [deleteName, setDeleteName] = useState<string>('');
-  const toast = useToast();
+  // Kept after closing, so the text does not change during the exit animation.
+  const [roleToDelete, setRoleToDelete] = useState<Role>();
+  const [isConfirming, setIsConfirming] = useState(false);
 
-  const handleDeleteClick = (id: number, name: string) => {
-    if (DEFAULT_ROLES.includes(name)) {
-      toast.error('Cannot delete', `Role "${name}" is a default role and cannot be deleted`);
-      return;
-    }
-    setDeleteId(id);
-    setDeleteName(name);
-  };
-
-  const handleDelete = async () => {
-    if (!deleteId) return;
-    setRoles(roles.filter(r => r.id !== deleteId));
-    toast.success('Role deleted', 'Role has been deleted successfully');
-    setDeleteId(null);
-    setDeleteName('');
-  };
-
-  const getRoleBadgeColor = (name: string) => {
-    switch (name) {
-      case 'super-admin': return 'bg-purple-500 hover:bg-purple-600';
-      case 'admin': return 'bg-red-500 hover:bg-red-600';
-      case 'user': return 'bg-blue-500 hover:bg-blue-600';
-      default: return 'bg-gray-500 hover:bg-gray-600';
+  const deleteRole = async () => {
+    if (!roleToDelete) return;
+    try {
+      await mutateAsync({ resource: 'roles', id: roleToDelete.id });
+    } catch {
+      // Refine already shows the reason, for example that the role is in use.
     }
   };
+
+  const addButton = (
+    <CanAccess resource="roles" action="create">
+      <Button asChild>
+        <Link to="/roles/create">
+          <Plus aria-hidden="true" />
+          Add role
+        </Link>
+      </Button>
+    </CanAccess>
+  );
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold flex items-center gap-2">
-            <Shield className="h-7 w-7 sm:h-8 sm:w-8" />
-            Roles
-          </h1>
-          <p className="text-muted-foreground text-sm">Manage user roles (demo data)</p>
-        </div>
-        <Button asChild className="w-full sm:w-auto">
-          <Link to="/roles/create">
-            <Plus className="mr-2 h-4 w-4" />
-            Add Role
-          </Link>
-        </Button>
-      </div>
+      <PageHeader
+        title="Roles"
+        description="Decide what each group of people can do"
+        icon={Shield}
+        actions={addButton}
+      />
 
-      <Card>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Role Name</TableHead>
-                <TableHead>Guard</TableHead>
-                <TableHead className="text-center">Users</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {roles.map((role) => (
-                <TableRow key={role.id}>
-                  <TableCell>
-                    <Badge className={getRoleBadgeColor(role.name)}>
-                      {role.name}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">{role.guard_name}</TableCell>
-                  <TableCell className="text-center">
-                    <div className="flex items-center justify-center gap-1">
-                      <Users className="h-4 w-4 text-muted-foreground" />
-                      <span>{role.users_count}</span>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    {DEFAULT_ROLES.includes(role.name) ? (
-                      <Badge variant="outline">Default</Badge>
-                    ) : (
-                      <Badge variant="secondary">Custom</Badge>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex items-center justify-end gap-2">
-                      {!DEFAULT_ROLES.includes(role.name) && (
-                        <>
-                          <Button variant="ghost" size="icon" asChild>
-                            <Link to={`/roles/edit/${role.id}`}>
-                              <Pencil className="h-4 w-4" />
-                            </Link>
-                          </Button>
-                          <Button 
-                            variant="ghost" 
-                            size="icon" 
-                            onClick={() => handleDeleteClick(role.id, role.name)}
-                          >
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                          </Button>
-                        </>
-                      )}
-                      {DEFAULT_ROLES.includes(role.name) && (
-                        <span className="text-xs text-muted-foreground px-2">Protected</span>
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      <ListFilters table={table} searchLabel="Search roles" />
+
+      <DataTable
+        table={table}
+        columns={COLUMNS}
+        label="Roles"
+        getRowLabel={(role) => role.name}
+        empty={{ title: 'No roles yet', action: addButton }}
+        rowActions={
+          editAccess?.can || deleteAccess?.can
+            ? (role) => (
+                <>
+                  {editAccess?.can && (
+                    <RowAction
+                      label={`Edit ${role.name}`}
+                      icon={Pencil}
+                      to={`/roles/edit/${role.id}`}
+                      disabledReason={
+                        role.name === SUPER_ADMIN_ROLE
+                          ? 'The super admin role always has full access.'
+                          : undefined
+                      }
+                    />
+                  )}
+                  {deleteAccess?.can && (
+                    <RowAction
+                      label={`Delete ${role.name}`}
+                      icon={Trash2}
+                      onClick={() => {
+                        setRoleToDelete(role);
+                        setIsConfirming(true);
+                      }}
+                      disabledReason={
+                        role.is_system ? 'Built-in roles cannot be deleted.' : undefined
+                      }
+                      destructive
+                    />
+                  )}
+                </>
+              )
+            : undefined
+        }
+      />
 
       <ConfirmDialog
-        open={deleteId !== null}
-        onOpenChange={(open) => !open && setDeleteId(null)}
-        title="Delete Role"
-        description={`Are you sure you want to delete role "${deleteName}"? Users with this role will lose their assigned role.`}
+        open={isConfirming}
+        onOpenChange={setIsConfirming}
+        title="Delete role"
+        description={`The role "${roleToDelete?.name ?? ''}" will be removed. This cannot be undone.`}
         type="danger"
         confirmText="Delete"
-        cancelText="Cancel"
-        onConfirm={handleDelete}
+        onConfirm={deleteRole}
       />
     </div>
   );

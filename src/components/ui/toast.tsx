@@ -1,121 +1,79 @@
-import * as React from "react"
-import { createContext, useContext, useState, useCallback } from "react"
-import { X, CheckCircle, AlertCircle, Info, AlertTriangle } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { useEffect, useState } from 'react';
+import { CircleAlert, CircleCheck, Info, TriangleAlert, X, type LucideIcon } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { useToastStore, type Toast, type ToastType } from '@/stores';
 
-type ToastType = "success" | "error" | "warning" | "info"
+const DURATION = 5000;
 
-interface Toast {
-  id: string
-  type: ToastType
-  title: string
-  message?: string
-}
+const TOAST_STYLES: Record<ToastType, { icon: LucideIcon; className: string }> = {
+  success: { icon: CircleCheck, className: 'bg-success text-success-foreground' },
+  error: { icon: CircleAlert, className: 'bg-destructive text-destructive-foreground' },
+  warning: { icon: TriangleAlert, className: 'bg-warning text-warning-foreground' },
+  info: { icon: Info, className: 'bg-primary text-primary-foreground' },
+};
 
-interface ToastContextType {
-  toasts: Toast[]
-  addToast: (type: ToastType, title: string, message?: string) => void
-  removeToast: (id: string) => void
-  success: (title: string, message?: string) => void
-  error: (title: string, message?: string) => void
-  warning: (title: string, message?: string) => void
-  info: (title: string, message?: string) => void
-}
+function ToastItem({ toast }: { toast: Toast }) {
+  const remove = useToastStore((state) => state.remove);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const paused = hovered || focused;
+  const { icon: Icon, className } = TOAST_STYLES[toast.type];
 
-const ToastContext = createContext<ToastContextType | null>(null)
-
-export function useToast() {
-  const context = useContext(ToastContext)
-  if (!context) {
-    throw new Error("useToast must be used within a ToastProvider")
-  }
-  return context
-}
-
-const toastStyles: Record<ToastType, { bg: string; icon: React.ReactNode; border: string }> = {
-  success: {
-    bg: "bg-green-50 dark:bg-green-950",
-    border: "border-green-200 dark:border-green-800",
-    icon: <CheckCircle className="h-5 w-5 text-green-600" />,
-  },
-  error: {
-    bg: "bg-red-50 dark:bg-red-950",
-    border: "border-red-200 dark:border-red-800",
-    icon: <AlertCircle className="h-5 w-5 text-red-600" />,
-  },
-  warning: {
-    bg: "bg-yellow-50 dark:bg-yellow-950",
-    border: "border-yellow-200 dark:border-yellow-800",
-    icon: <AlertTriangle className="h-5 w-5 text-yellow-600" />,
-  },
-  info: {
-    bg: "bg-blue-50 dark:bg-blue-950",
-    border: "border-blue-200 dark:border-blue-800",
-    icon: <Info className="h-5 w-5 text-blue-600" />,
-  },
-}
-
-function ToastItem({ toast, onRemove }: { toast: Toast; onRemove: () => void }) {
-  const style = toastStyles[toast.type]
-
-  React.useEffect(() => {
-    const timer = setTimeout(() => {
-      onRemove()
-    }, 4000)
-    return () => clearTimeout(timer)
-  }, [onRemove])
+  // Depends on the whole toast, so replacing one with the same id restarts the clock.
+  useEffect(() => {
+    if (paused) return;
+    const timer = setTimeout(() => remove(toast.id), DURATION);
+    return () => clearTimeout(timer);
+  }, [paused, remove, toast]);
 
   return (
     <div
-      className={cn(
-        "flex items-start gap-3 p-4 rounded-lg border shadow-lg min-w-[320px] max-w-[420px] animate-in slide-in-from-top-2 fade-in duration-200",
-        style.bg,
-        style.border
-      )}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      className="pointer-events-auto flex items-start gap-3 rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg duration-200 animate-in fade-in slide-in-from-top-2"
     >
-      <div className="shrink-0 mt-0.5">{style.icon}</div>
-      <div className="flex-1 min-w-0">
-        <p className="font-medium text-sm text-gray-900 dark:text-gray-100">{toast.title}</p>
-        {toast.message && (
-          <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">{toast.message}</p>
-        )}
+      <span className={cn('shrink-0 rounded-full p-1', className)}>
+        <Icon className="h-4 w-4" />
+      </span>
+      <div className="min-w-0 flex-1 wrap-anywhere text-sm">
+        <p className="font-medium leading-6">{toast.title}</p>
+        {toast.message && <p className="text-muted-foreground">{toast.message}</p>}
       </div>
       <button
-        onClick={onRemove}
-        className="shrink-0 p-1 rounded hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+        type="button"
+        aria-label="Dismiss notification"
+        onClick={() => remove(toast.id)}
+        className="shrink-0 cursor-pointer rounded p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <X className="h-4 w-4 text-gray-500" />
+        <X className="h-4 w-4" />
       </button>
     </div>
-  )
+  );
 }
 
-export function ToastProvider({ children }: { children: React.ReactNode }) {
-  const [toasts, setToasts] = useState<Toast[]>([])
-
-  const addToast = useCallback((type: ToastType, title: string, message?: string) => {
-    const id = Math.random().toString(36).substring(2, 9)
-    setToasts((prev) => [...prev, { id, type, title, message }])
-  }, [])
-
-  const removeToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id))
-  }, [])
-
-  const success = useCallback((title: string, message?: string) => addToast("success", title, message), [addToast])
-  const error = useCallback((title: string, message?: string) => addToast("error", title, message), [addToast])
-  const warning = useCallback((title: string, message?: string) => addToast("warning", title, message), [addToast])
-  const info = useCallback((title: string, message?: string) => addToast("info", title, message), [addToast])
+/**
+ * Renders the toasts from `useToastStore`. Both live regions stay mounted,
+ * because screen readers ignore regions that appear together with their text.
+ * `aria-live` also keeps them exposed while a modal dialog hides the page.
+ */
+export function Toaster() {
+  const toasts = useToastStore((state) => state.toasts);
+  const renderToasts = (items: Toast[]) => items.map((item) => <ToastItem key={item.id} toast={item} />);
 
   return (
-    <ToastContext.Provider value={{ toasts, addToast, removeToast, success, error, warning, info }}>
-      {children}
-      {/* Toast Container - Top Center */}
-      <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2">
-        {toasts.map((toast) => (
-          <ToastItem key={toast.id} toast={toast} onRemove={() => removeToast(toast.id)} />
-        ))}
+    <div
+      // Otherwise dismissing a toast counts as a click outside and closes the open dialog.
+      onPointerDown={(event) => event.stopPropagation()}
+      className="pointer-events-none fixed inset-x-4 top-4 z-[100] mx-auto max-w-sm"
+    >
+      <div aria-live="assertive" className="space-y-2">
+        {renderToasts(toasts.filter((item) => item.type === 'error'))}
       </div>
-    </ToastContext.Provider>
-  )
+      <div aria-live="polite" className="space-y-2 not-empty:mt-2">
+        {renderToasts(toasts.filter((item) => item.type !== 'error'))}
+      </div>
+    </div>
+  );
 }

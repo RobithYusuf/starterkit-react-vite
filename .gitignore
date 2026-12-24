@@ -10,7 +10,14 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+coverage
+*.tsbuildinfo
 *.local
+
+# Local configuration. Only the example belongs in git.
+.env
+.env.*
+!.env.example
 
 # Editor directories and files
 .vscode/*

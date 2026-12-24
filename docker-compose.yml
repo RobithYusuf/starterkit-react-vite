@@ -1,0 +1,36 @@
+# Development:  docker compose up --build -V   (-V picks up changed npm packages)
+# Production:   docker compose --profile production up --build web
+#
+# Compose reads `.env` for the VITE_ variables below. Ports are bound to
+# localhost on purpose: the Vite dev server hands the source code to anyone who
+# can reach it, and the production container expects a TLS proxy in front.
+services:
+  app:
+    build: .
+    ports:
+      - '127.0.0.1:3002:3002'
+    volumes:
+      - .:/app
+      # Keeps the Linux packages of the image instead of the ones on the host.
+      - /app/node_modules
+
+  web:
+    profiles: [production]
+    build:
+      context: .
+      dockerfile: Dockerfile.production
+      args:
+        VITE_DATA_PROVIDER: ${VITE_DATA_PROVIDER:-}
+        VITE_AUTH_PROVIDER: ${VITE_AUTH_PROVIDER:-}
+        VITE_AUTH_MODE: ${VITE_AUTH_MODE:-}
+        VITE_API_URL: ${VITE_API_URL:-}
+        VITE_BACKEND_URL: ${VITE_BACKEND_URL:-}
+    ports:
+      - '127.0.0.1:8080:8080'
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true

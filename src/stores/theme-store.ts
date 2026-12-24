@@ -1,38 +1,37 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-type Theme = 'light' | 'dark';
+export type Theme = 'light' | 'dark' | 'system';
 
 interface ThemeState {
   theme: Theme;
   setTheme: (theme: Theme) => void;
-  toggleTheme: () => void;
-  initTheme: () => void;
 }
 
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+export function resolveTheme(theme: Theme): 'light' | 'dark' {
+  if (theme !== 'system') return theme;
+  return darkQuery.matches ? 'dark' : 'light';
+}
+
+function applyTheme(theme: Theme): void {
+  const resolved = resolveTheme(theme);
+  document.documentElement.classList.toggle('dark', resolved === 'dark');
+  document.documentElement.style.colorScheme = resolved;
+}
+
+/** The storage key is also read by `public/theme-init.js`, keep them in sync. */
 export const useThemeStore = create<ThemeState>()(
   persist(
-    (set, get) => ({
+    (set) => ({
       theme: 'dark',
-      
-      setTheme: (theme: Theme) => {
-        set({ theme });
-        document.documentElement.classList.toggle('dark', theme === 'dark');
-      },
-      
-      toggleTheme: () => {
-        const newTheme = get().theme === 'light' ? 'dark' : 'light';
-        set({ theme: newTheme });
-        document.documentElement.classList.toggle('dark', newTheme === 'dark');
-      },
-      
-      initTheme: () => {
-        const { theme } = get();
-        document.documentElement.classList.toggle('dark', theme === 'dark');
-      },
+      setTheme: (theme) => set({ theme }),
     }),
-    {
-      name: 'admin-theme',
-    }
-  )
+    { name: 'admin-theme' },
+  ),
 );
+
+applyTheme(useThemeStore.getState().theme);
+useThemeStore.subscribe(({ theme }) => applyTheme(theme));
+darkQuery.addEventListener('change', () => applyTheme(useThemeStore.getState().theme));
